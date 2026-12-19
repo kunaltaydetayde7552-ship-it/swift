@@ -3008,6 +3008,15 @@ static void swift_task_removeCancellationHandlerImpl(
   }
 
   auto task = swift_task_getCurrent();
+  // Cancellation sets the task bit before it acquires the status-record lock.
+  // If the operation observes that bit and removes this record in that window,
+  // the cancellation traversal would otherwise miss the handler entirely.
+  // Running it here closes that publication/removal race.  Cancellation
+  // handlers are idempotent, so the later traversal can safely race with this
+  // call and the record's Fired flag guarantees at-most-once delivery.
+  if (auto reason = getObservedCancellationReason(task))
+    record->run(*reason);
+
   assert(task->_private()._status().load(std::memory_order_relaxed).getInnermostRecord() == record &&
     "We expect that the popped record will be exactly first as well as that it is of the expected type");
   if (popStatusRecordOfType<CancellationNotificationStatusRecord>(task)) {
