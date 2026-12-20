@@ -1852,16 +1852,18 @@ static MetadataResponse emitFunctionTypeMetadataRef(IRGenFunction &IGF,
       arguments.push_back(llvm::ConstantPointerNull::get(IGF.IGM.TypeMetadataPtrTy));
     }
 
-    // If we have a function that is nonisolated(nonsending) and that is the
-    // only extended flag that it has, allow for the metadata call to backdeploy
-    // by calling GetFunctionMetadata instead of GetFunctionMetadataExtended if
-    // we backdeploy and GetFunctionMetadataExtended is not available.
+    // If we have a function that is nonisolated(nonsending) or has a sending
+    // result, and that is the only extended flag that it has, allow for the
+    // metadata call to backdeploy by calling GetFunctionMetadata instead of
+    // GetFunctionMetadataExtended if we backdeploy and
+    // GetFunctionMetadataExtended is not available.
     //
     // SAFETY: This is safe to do as long as we do not attempt to reflect (in a
     // way that exposes the async bits of the type), cast, or existential erase
     // these types.
     if (flags.hasExtendedFlags() &&
-        (extFlags == decltype(extFlags)().withNonIsolatedCaller()) &&
+        (extFlags == decltype(extFlags)().withNonIsolatedCaller() ||
+         extFlags == decltype(extFlags)().withSendingResult()) &&
         !type->isDifferentiable() &&
         cast<llvm::Function>(IGF.IGM.getGetFunctionMetadataExtendedFn())
             ->hasExternalWeakLinkage()) {
